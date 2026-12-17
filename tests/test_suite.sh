@@ -20,6 +20,28 @@ check() { name=$1; shift; if "$@"; then pass "$name"; else fail "$name"; fi; }
 
 # ---- Student 2: myls and mydu (scenarios 6-7) ----
 
+mkdir -p s6/sub
+: > s6/file
+: > s6/.hidden
+printf '#!/bin/sh\n' > s6/run.sh
+chmod +x s6/run.sh
+ln -s file s6/link
+printf 'file\nlink@\nrun.sh*\nsub/\n' > s6.expected
+
+"$SHELL_BIN" myls -F s6 > s6.out 2>&1
+check "6: myls -F lists entries with type suffixes" cmp -s s6.expected s6.out
+
+(cd s6 && "$SHELL_BIN" myls -F) > s6dot.out 2>&1
+check "6: myls -F defaults to the current directory" cmp -s s6.expected s6dot.out
+
+if "$SHELL_BIN" myls -F s6/missing > /dev/null 2> s6.err; then
+    fail "6: myls -F reports a missing directory"
+elif grep -q "s6/missing" s6.err; then
+    pass "6: myls -F reports a missing directory"
+else
+    fail "6: myls -F reports a missing directory"
+fi
+
 # ---- Student 3: file/link operations and benchmark (scenarios 8-10) ----
 
 echo "----"
