@@ -18,6 +18,78 @@ check() { name=$1; shift; if "$@"; then pass "$name"; else fail "$name"; fi; }
 
 # ---- Student 1: mini-shell and redirection (scenarios 1-5) ----
 
+# msh "commands..." : feeds the lines to the interactive shell on stdin
+msh() { printf '%s\n' "$@" | "$SHELL_BIN"; }
+
+# Scenario 1: external commands, waiting for the child, errors and exit codes
+msh "sh -c 'sleep 1; echo done > s1.txt'" "cat s1.txt" > s1.out 2>&1
+check "1: external command runs and the shell waits for it" grep -qx "done" s1.out
+msh "echo 'one arg'   \"two  words\"" > s1q.out 2>&1
+check "1: quoted text stays one argument" grep -qx "one arg two  words" s1q.out
+msh "" "   " "echo after-empty" > s1e.out 2>&1
+check "1: empty lines are ignored" grep -qx "after-empty" s1e.out
+msh "sh -c 'exit 5'" "exit" > /dev/null 2>&1
+check "1: exit returns the last command's status" [ $? -eq 5 ]
+msh "no_such_cmd_xyz" > s1nf.out 2>&1
+st=$?
+check "1: command not found gives 127" [ $st -eq 127 ]
+check "1: command not found is reported" grep -q "no_such_cmd_xyz" s1nf.out
+printf 'data\n' > s1noexec
+msh "./s1noexec" > /dev/null 2>&1
+check "1: permission denied gives 126" [ $? -eq 126 ]
+msh "echo bad >" "echo 'unclosed" "echo still-running" > s1syn.out 2>&1
+check "1: syntax errors are reported" [ "$(grep -c 'syntax error' s1syn.out)" -eq 2 ]
+check "1: shell keeps running after a syntax error" grep -qx "still-running" s1syn.out
+
+# Scenario 2: > creates/truncates, >> appends
+echo old-content > out.txt
+msh "echo test > out.txt" > /dev/null 2>&1
+check "2: > truncates and writes" [ "$(cat out.txt)" = "test" ]
+msh "echo more >> out.txt" > /dev/null 2>&1
+printf 'test\nmore\n' > s2.expected
+check "2: >> appends" cmp -s s2.expected out.txt
+msh "echo new > s2new.txt" > /dev/null 2>&1
+check "2: > creates a missing file" [ "$(cat s2new.txt)" = "new" ]
+msh "echo x > s2missing/dir/out.txt" "echo after" > s2err.out 2>&1
+check "2: open failure is reported" grep -q "s2missing/dir/out.txt" s2err.out
+check "2: shell keeps running after open failure" grep -qx "after" s2err.out
+
+# Scenario 3: < takes stdin from a file
+printf 'line one\nline two\n' > input.txt
+msh "cat < input.txt" > s3.out 2>&1
+check "3: cat < input.txt reads the file" cmp -s input.txt s3.out
+msh "wc -l < input.txt" > s3wc.out 2>&1
+check "3: < works for other commands" grep -qx "2" s3wc.out
+msh "cat < s3_missing.txt" > s3m.out 2>&1
+check "3: missing input file is reported" grep -q "s3_missing.txt" s3m.out
+
+# Scenario 4: redirection order (RQ1 / H4)
+BOTH="sh -c 'echo to-stdout; echo to-stderr >&2'"
+msh "$BOTH > s4a.txt 2>&1" > s4a.term 2>&1
+check "4: > file 2>&1 puts stdout in the file" grep -qx "to-stdout" s4a.txt
+check "4: > file 2>&1 puts stderr in the file" grep -qx "to-stderr" s4a.txt
+check "4: > file 2>&1 leaves the terminal empty" [ ! -s s4a.term ]
+msh "$BOTH 2>&1 > s4b.txt" > s4b.term 2> s4b.err
+check "4: 2>&1 > file puts stdout in the file" grep -qx "to-stdout" s4b.txt
+check "4: 2>&1 > file keeps stderr out of the file" [ "$(grep -c to-stderr s4b.txt)" -eq 0 ]
+check "4: 2>&1 > file sends stderr to the old stdout" grep -qx "to-stderr" s4b.term
+msh "$BOTH 2> s4c.err" > s4c.term 2>&1
+check "4: 2> sends only stderr to the file" [ "$(cat s4c.err)" = "to-stderr" ]
+check "4: 2> leaves stdout on the terminal" [ "$(cat s4c.term)" = "to-stdout" ]
+msh "echo after" > s4d.out 2>&1
+check "4: shell's own stdout is unchanged afterwards" grep -qx "after" s4d.out
+
+# Scenario 5: N> redirects another descriptor
+msh "sh -c 'echo via-fd3 >&3' 3> fd3.txt" > /dev/null 2>&1
+check "5: 3> sends fd 3 to the file" [ "$(cat fd3.txt)" = "via-fd3" ]
+msh "sh -c 'echo via-fd9 >&9' 9> fd9.txt" > /dev/null 2>&1
+check "5: 9> sends fd 9 to the file" [ "$(cat fd9.txt)" = "via-fd9" ]
+msh "sh -c 'echo x >&7'" > s5.out 2>&1
+check "5: without 7> fd 7 is not open in the child" grep -qi "bad file descriptor" s5.out
+mkdir -p s5dir && : > s5dir/file
+msh "myls -F s5dir > s5ls.txt" > /dev/null 2>&1
+check "5: built-ins can be redirected too" grep -qx "file" s5ls.txt
+
 # ---- Student 2: myls and mydu (scenarios 6-7) ----
 
 mkdir -p s6/sub
