@@ -42,6 +42,46 @@ else
     fail "6: myls -F reports a missing directory"
 fi
 
+mkdir -p s7/a/b s7/c
+head -c 1000 /dev/zero > s7/f1
+head -c 2000 /dev/zero > s7/a/b/f2
+head -c 500 /dev/zero > s7/c/f3
+ln s7/f1 s7/a/hl1
+ln s7/f1 s7/c/hl2
+ln -s f1 s7/sym
+ln -s .. s7/a/up
+
+"$SHELL_BIN" mydu s7 > s7.out 2>&1
+check "7: mydu counts hard links once" grep -q "^Total: 3500 bytes" s7.out
+check "7: mydu visits every directory once" grep -qx "Directories: 4" s7.out
+check "7: mydu reports skipped hard links" grep -qx "Hard links skipped: 2" s7.out
+
+"$SHELL_BIN" mydu -n s7 > s7n.out 2>&1
+check "7: mydu -n counts every hard link" grep -q "^Total: 5500 bytes" s7n.out
+check "7: mydu -n counts every name as a file" grep -qx "Regular files: 5" s7n.out
+
+if "$SHELL_BIN" mydu s7/missing > /dev/null 2> s7.err; then
+    fail "7: mydu reports a missing directory"
+elif grep -q "s7/missing" s7.err; then
+    pass "7: mydu reports a missing directory"
+else
+    fail "7: mydu reports a missing directory"
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+    mkdir -p s7e/ok s7e/locked
+    head -c 100 /dev/zero > s7e/ok/f
+    chmod 000 s7e/locked
+    if "$SHELL_BIN" mydu s7e > s7e.out 2> s7e.err; then
+        fail "7: mydu exits non-zero after an error"
+    else
+        pass "7: mydu exits non-zero after an error"
+    fi
+    check "7: mydu names the unreadable directory" grep -q "s7e/locked" s7e.err
+    check "7: mydu keeps going after an error" grep -q "^Total: 100 bytes" s7e.out
+    chmod 755 s7e/locked
+fi
+
 # ---- Student 3: file/link operations and benchmark (scenarios 8-10) ----
 
 # senario 8:
