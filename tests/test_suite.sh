@@ -249,6 +249,29 @@ check "9: the name doesn't exists" [ ! -e "$file" ]
 check "9: the link count of the name is 0" grep -q "Number of links after unlink: 0" "$D/out"
 check "9: the read after unlink content are writen" grep -q "Hello World!" "$D/out"
 
+# senario 10:
+D=s10/cat_tests
+mkdir -p "$D"
+file_size=65536
+head -c $file_size /dev/urandom > "$D/src"
+for method in A C; do
+    check "10: $method run" "$SHELL_BIN" mycat_bench "$method" "$D/src" "$D/out_$method"
+    check "10: cat method: $method file size: ($file_size bytes)" cmp -s "$D/src" "$D/out_$method" 
+done
+
+for method in B D; do
+    for buff_size in 128 1024 8192 65536; do
+        check "10: $method buff: $buff run" "$SHELL_BIN" mycat_bench "$method" "$buff_size" "$D/src" "$D/out_${method}_${buff_size}"
+        check "10: cat method: $method buffer size: ($buff_size bytes) file size: ($file_size bytes)" cmp -s "$D/src" "$D/out_${method}_${buff_size}"
+    done
+done
+
+if "$SHELL_BIN" mycat_bench B 0 "$D/src" "$D/out_fail" 2> /dev/null; then
+    fail "10: method B buffer size 0 should fail"
+else 
+    pass "10: method B buffer size 0 should fail"
+fi
+
 
 echo "----"
 echo "$PASSED passed, $FAILED failed"
