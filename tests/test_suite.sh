@@ -244,7 +244,7 @@ D=s9/unlink_while_open
 mkdir -p "$D"
 file="$D/file"
 echo "Hello World!" > "$file"
-check "9: the demo works" $("$SHELL_BIN" myunlink_demo "$file" > "$D/out")
+check "9: the demo works" "$SHELL_BIN" myunlink_demo "$file" > "$D/out"
 check "9: the name doesn't exists" [ ! -e "$file" ]
 check "9: the link count of the name is 0" grep -q "Number of links after unlink: 0" "$D/out"
 check "9: the read after unlink content are writen" grep -q "Hello World!" "$D/out"
