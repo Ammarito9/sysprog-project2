@@ -7,9 +7,9 @@ subtitle: "System Programming 2026-2027, Term Project 2 - Sakarya University, So
 
 | Member | Student number | Module |
 |---|---|---|
-| Student 1: Ziyad | STUDENT_NO_1 | Mini-shell and redirection |
-| Student 2: Alper | STUDENT_NO_2 | Directory and inode analysis |
-| Student 3: Ammar | STUDENT_NO_3 | File operations and I/O benchmark |
+| Student 1: Ziyad Alboghdady | B231202560 | Mini-shell and redirection |
+| Student 2: Alper Yıldırım | B231202001 | Directory and inode analysis |
+| Student 3: Ammar Al Baghajati | B231202553 | File operations and I/O benchmark |
 
 </div>
 
