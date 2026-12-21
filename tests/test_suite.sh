@@ -156,7 +156,7 @@ fi
 
 # ---- Student 3: file/link operations and benchmark (scenarios 8-10) ----
 
-# senario 8:
+# Scenario 8:
 
 ### link
 D=s8/link
@@ -188,11 +188,11 @@ mkdir -p "$D"
 : > "$D/file"
 check "8: (symlink) before symlink link count is 1"             [ "$(stat -c %h "$target")" = "1" ]
 check "8: (symlink) symlink creates symbolic link"              "$SHELL_BIN" mysymlink file "$slink"
-check "8: (symlink) is the name sybolic link"                   [ -L "$slink" ] 
-check "8: (symlink) is the sybolic link exists"                 [ -e "$slink" ]
+check "8: (symlink) the name is a symbolic link"                   [ -L "$slink" ] 
+check "8: (symlink) the symbolic link resolves"                 [ -e "$slink" ]
 check "8: (symlink) after symlink link count didn't change"     [ "$(stat -c %h "$target")" = "1" ]
-check "8: (symlink) both names has different inode"             [ "$(stat -c %i "$target")" != "$(stat -c %i "$slink")" ]
-check "8: (symlink) is readlink give the correct path"          [ "$("$SHELL_BIN" myreadlink "$slink")" = "file" ]
+check "8: (symlink) link and target have different inodes"             [ "$(stat -c %i "$target")" != "$(stat -c %i "$slink")" ]
+check "8: (symlink) myreadlink prints the stored target"          [ "$("$SHELL_BIN" myreadlink "$slink")" = "file" ]
 
 ### chmod
 D=s8/chmod
@@ -239,30 +239,30 @@ echo keep > "$D/test.txt"
 (cd "$D" && "$SHELL_BIN" myumask 077) > /dev/null 2>&1
 check "8: (umask) existing test.txt is not touched" [ "$(cat "$D/test.txt")" = "keep" ]
 
-# senario 9:
+# Scenario 9:
 D=s9/unlink_while_open
 mkdir -p "$D"
 file="$D/file"
 echo "Hello World!" > "$file"
 check "9: the demo works" "$SHELL_BIN" myunlink_demo "$file" > "$D/out"
-check "9: the name doesn't exists" [ ! -e "$file" ]
+check "9: the name no longer exists" [ ! -e "$file" ]
 check "9: the link count of the name is 0" grep -q "Number of links after unlink: 0" "$D/out"
-check "9: the read after unlink content are writen" grep -q "Hello World!" "$D/out"
+check "9: content is still readable after unlink" grep -q "Hello World!" "$D/out"
 
-# senario 10:
+# Scenario 10:
 D=s10/cat_tests
 mkdir -p "$D"
 file_size=65536
 head -c $file_size /dev/urandom > "$D/src"
 for method in A C; do
     check "10: $method run" "$SHELL_BIN" mycat_bench "$method" "$D/src" "$D/out_$method"
-    check "10: cat method: $method file size: ($file_size bytes)" cmp -s "$D/src" "$D/out_$method" 
+    check "10: method $method output identical to source ($file_size bytes)" cmp -s "$D/src" "$D/out_$method" 
 done
 
 for method in B D; do
     for buff_size in 128 1024 8192 65536; do
-        check "10: $method buff: $buff run" "$SHELL_BIN" mycat_bench "$method" "$buff_size" "$D/src" "$D/out_${method}_${buff_size}"
-        check "10: cat method: $method buffer size: ($buff_size bytes) file size: ($file_size bytes)" cmp -s "$D/src" "$D/out_${method}_${buff_size}"
+        check "10: $method buffer $buff_size runs" "$SHELL_BIN" mycat_bench "$method" "$buff_size" "$D/src" "$D/out_${method}_${buff_size}"
+        check "10: method $method buffer $buff_size output identical to source" cmp -s "$D/src" "$D/out_${method}_${buff_size}"
     done
 done
 

@@ -51,7 +51,8 @@ int cmd_myreadlink(int argc, char *argv[])
         return 1;
     }
     
-    int buff_size = 256, sz;
+    int buff_size = 256;
+    ssize_t sz;
     char *buff = malloc(buff_size * sizeof *buff);
 
     if (buff == NULL) {
@@ -148,9 +149,9 @@ static void test_myumask(long old_mask,long new_mask) {
         return;
     }
 
-    printf("Old mask:%04lo - New mask:%04lo\n", old_mask, new_mask);
-    printf("Requested mode: %04o\n", mode);
-    printf("Actual mode: %04o. (RULE: actual mode = mode & ~mask)\n", buff.st_mode & 0777);
+    printf("Old mask:%04lo - New mask:%04lo\n", (unsigned long)old_mask, (unsigned long)new_mask);
+    printf("Requested mode: %04o\n", (unsigned)mode);
+    printf("Actual mode: %04o. (RULE: actual mode = mode & ~mask)\n", (unsigned)(buff.st_mode & 0777));
 
     close(fd);
     remove(file);
@@ -167,7 +168,7 @@ int cmd_myumask(int argc, char *argv[])
     
     if (argv[1] == NULL) {
         old_mask = umask(0);
-        printf("%lo\n", old_mask);
+        printf("%lo\n", (unsigned long)old_mask);
         umask(old_mask);
         return 0;
     }
@@ -205,13 +206,13 @@ int cmd_myunlink_demo(int argc, char *argv[]) {
         return 1;
     }
 
-    printf("Number of links before unlink: %ld\n", st_name.st_nlink);
+    printf("Number of links before unlink: %lu\n", (unsigned long)st_name.st_nlink);
 
     int fd;
     fd = open(argv[1], O_RDONLY);
 
     if (fd < 0) {
-        fprintf(stderr,"Failed openning the file!");
+        perror(argv[1]);
         return 1;
     }
 
@@ -235,11 +236,11 @@ int cmd_myunlink_demo(int argc, char *argv[]) {
         return 1;
     }
     
-    printf("Number of links after unlink: %ld\n", st_file.st_nlink);
-    printf("inode (file)=%ld, inode (name)=%ld\n", st_file.st_ino, st_name.st_ino);
+    printf("Number of links after unlink: %lu\n", (unsigned long)st_file.st_nlink);
+    printf("inode (file)=%lu, inode (name)=%lu\n", (unsigned long)st_file.st_ino, (unsigned long)st_name.st_ino);
 
     char read_buff[20];
-    int sz;
+    ssize_t sz;
 
     sz = read(fd, read_buff, 19);
     if(sz < 0) {

@@ -8,7 +8,8 @@
 static int test_mycat_a(char source[], char target[]) {
     char c;
 
-    int fd_source, fd_target, sz_write, sz_read;
+    int fd_source, fd_target;
+    ssize_t sz_write, sz_read;
     fd_source = open(source, O_RDONLY);
 
     if(fd_source < 0) {
@@ -49,7 +50,7 @@ static int test_mycat_a(char source[], char target[]) {
 
 static int test_mycat_b(int buff_size, char source[], char target[]) {
     char *c;
-    int sz_read = 1, sz_write;
+    ssize_t sz_read = 1, sz_write;
 
     c = malloc(buff_size * sizeof *c);
 
@@ -72,6 +73,7 @@ static int test_mycat_b(int buff_size, char source[], char target[]) {
     if(fd_target < 0) {
         fprintf(stderr, "Failed to write to %s\n", target);
         free(c);
+        close(fd_source);
         return 1;
     }
 
@@ -95,7 +97,7 @@ static int test_mycat_b(int buff_size, char source[], char target[]) {
             return 1;
         }
 
-        int total_sz_write = sz_write;
+        ssize_t total_sz_write = sz_write;
         while (total_sz_write < sz_read) {
             sz_write = write(fd_target, c + total_sz_write, sz_read - total_sz_write);
 
@@ -135,7 +137,7 @@ static int test_mycat_c(char source[], char target[]) {
         perror("test_mycat_c");
 
         if (fclose(fsource) == EOF) {
-            fprintf(stderr, "Failed to close the stream %s!\n", target);
+            fprintf(stderr, "Failed to close the stream %s!\n", source);
             return 1;
         }
         return 1;
@@ -177,7 +179,7 @@ static int test_mycat_c(char source[], char target[]) {
 
 static int test_mycat_d(int buff_size, char source[], char target[]) {
     char *c;
-    int sz = 1;
+    size_t sz = 1;
 
     c = malloc(buff_size * sizeof *c);
     
@@ -191,7 +193,7 @@ static int test_mycat_d(int buff_size, char source[], char target[]) {
     fsource = fopen(source, "r");
 
     if(fsource == NULL) {
-        perror("test_mycat_c");
+        perror("test_mycat_d");
         free(c);
         return 1;
     }
@@ -199,11 +201,11 @@ static int test_mycat_d(int buff_size, char source[], char target[]) {
     ftarget = fopen(target, "w+");
 
     if(ftarget == NULL) {
-        perror("test_mycat_c");
+        perror("test_mycat_d");
         free(c);
         
         if (fclose(fsource) == EOF) {
-            fprintf(stderr, "Failed to close the stream %s!\n", target);
+            fprintf(stderr, "Failed to close the stream %s!\n", source);
             return 1;
         }
         return 1;

@@ -113,7 +113,7 @@ final flush and an error can appear there.
 
 ## 3. Experiment E4: method
 
-**Environment.** *(fill in from the commands in brackets)*
+**Environment.**
 
 | Item | Value |
 |---|---|
