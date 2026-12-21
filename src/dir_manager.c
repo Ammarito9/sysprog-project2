@@ -8,11 +8,19 @@
 #include <time.h>
 #include "dir_manager.h"
 
+/*
+ * Student 2: directory listing (myls) and recursive size analysis (mydu).
+ * Both use lstat(), so a symbolic link is always seen as the link itself
+ * and is never followed.
+ */
+
+/* One line of myls output: a copy of the name and its -F suffix. */
 struct ls_entry {
     char       *name;
     const char *suffix;
 };
 
+/* Returns a malloc'ed "dir/name" (no double slash); the caller frees it. */
 static char *join_path(const char *dir, const char *name)
 {
     size_t dlen = strlen(dir);
@@ -29,6 +37,10 @@ static char *join_path(const char *dir, const char *name)
     return path;
 }
 
+/*
+ * Suffix used by -F. The mode must come from lstat(), otherwise a link to a
+ * directory would get '/' instead of '@'. '|' and '=' follow ls -F.
+ */
 static const char *type_suffix(mode_t mode)
 {
     if (S_ISDIR(mode))
@@ -44,6 +56,7 @@ static const char *type_suffix(mode_t mode)
     return "";
 }
 
+/* Byte order (strcmp), so the output does not depend on the locale. */
 static int compare_entries(const void *a, const void *b)
 {
     const struct ls_entry *x = a;
@@ -67,6 +80,10 @@ static int myls_usage(const char *prog)
     return 2;
 }
 
+/*
+ * myls [-F] [directory]: lists the entries sorted by name. Entries starting
+ * with '.' are hidden, like ls without -a.
+ */
 int cmd_myls(int argc, char *argv[])
 {
     const char *dir = ".";
@@ -106,6 +123,7 @@ int cmd_myls(int argc, char *argv[])
         struct stat st;
         char *path;
 
+        /* readdir() returns NULL both at the end and on error; errno tells them apart. */
         errno = 0;
         de = readdir(dp);
         if (de == NULL) {
@@ -131,6 +149,7 @@ int cmd_myls(int argc, char *argv[])
             cap = new_cap;
         }
 
+        /* d_name may be overwritten by the next readdir(), so keep a copy. */
         entries[count].name = strdup(de->d_name);
         if (entries[count].name == NULL) {
             fprintf(stderr, "%s: out of memory\n", argv[0]);
@@ -165,19 +184,26 @@ int cmd_myls(int argc, char *argv[])
     if (count > 1)
         qsort(entries, count, sizeof *entries, compare_entries);
 
+    /* The stream is already closed: sorting and printing work on the copies. */
     for (j = 0; j < count; j++)
         printf("%s%s\n", entries[j].name, entries[j].suffix);
+    /* Built-ins run inside the shell process; flush before it restores stdout. */
     fflush(stdout);
 
     free_entries(entries, count);
     return status;
 }
 
+/*
+ * A file or directory is identified by (st_dev, st_ino): inode numbers are
+ * only unique within one file system, so the device is part of the key.
+ */
 struct inode_key {
     dev_t dev;
     ino_t ino;
 };
 
+/* Open-addressing hash set of inode keys; cap is always a power of two. */
 struct inode_set {
     struct inode_key *keys;
     unsigned char    *used;
@@ -185,6 +211,10 @@ struct inode_set {
     size_t            count;
 };
 
+/*
+ * Directories waiting to be scanned. Storing paths instead of recursing with
+ * an open DIR* per level keeps only one directory stream open at a time.
+ */
 struct path_stack {
     char  **items;
     size_t  count;
@@ -204,6 +234,7 @@ struct du_state {
     struct path_stack  pending;
 };
 
+/* Mixes inode and device into a slot index (Fibonacci hashing). */
 static size_t inode_slot(const struct inode_set *set, dev_t dev, ino_t ino)
 {
     uint64_t h = (uint64_t)ino * 0x9E3779B97F4A7C15ULL;
@@ -212,6 +243,7 @@ static size_t inode_slot(const struct inode_set *set, dev_t dev, ino_t ino)
     return (size_t)(h & (set->cap - 1));
 }
 
+/* Inserts without growing; linear probing. Returns 1 if new, 0 if present. */
 static int inode_set_put(struct inode_set *set, dev_t dev, ino_t ino)
 {
     size_t i = inode_slot(set, dev, ino);
@@ -251,6 +283,10 @@ static int inode_set_grow(struct inode_set *set)
     return 0;
 }
 
+/*
+ * Keeps the table at most half full so probes stay short.
+ * Returns 1 if the key was new, 0 if it was already there, -1 on no memory.
+ */
 static int inode_set_add(struct inode_set *set, dev_t dev, ino_t ino)
 {
     if ((set->count + 1) * 2 > set->cap && inode_set_grow(set) != 0)
@@ -286,11 +322,17 @@ static void path_stack_free(struct path_stack *stack)
     free(stack->items);
 }
 
+/*
+ * Handles one entry found by lstat(). Takes ownership of path: it is either
+ * pushed onto the pending stack or freed here. Symbolic links and other
+ * types fall through and are ignored. Returns -1 only when out of memory.
+ */
 static int du_entry(struct du_state *du, char *path, const struct stat *sb)
 {
     int added;
 
     if (S_ISDIR(sb->st_mode)) {
+        /* A directory already visited (e.g. through a bind mount) is skipped. */
         added = inode_set_add(&du->dirs_seen, sb->st_dev, sb->st_ino);
         if (added <= 0) {
             free(path);
@@ -305,6 +347,10 @@ static int du_entry(struct du_state *du, char *path, const struct stat *sb)
     }
 
     if (S_ISREG(sb->st_mode)) {
+        /*
+         * A file with one name cannot be seen twice, so only files with
+         * st_nlink > 1 go into the set. mydu -n turns this check off (E3).
+         */
         if (du->track_links && sb->st_nlink > 1) {
             added = inode_set_add(&du->files_seen, sb->st_dev, sb->st_ino);
             if (added < 0) {
@@ -317,6 +363,7 @@ static int du_entry(struct du_state *du, char *path, const struct stat *sb)
                 return 0;
             }
         }
+        /* Logical size (st_size), not the blocks allocated on disk. */
         du->files++;
         du->bytes += (unsigned long long)sb->st_size;
     }
@@ -325,6 +372,11 @@ static int du_entry(struct du_state *du, char *path, const struct stat *sb)
     return 0;
 }
 
+/*
+ * Reads one directory. Subdirectories are only pushed onto the stack, so the
+ * stream is closed before any of them is opened. Errors are counted and the
+ * scan goes on; only running out of memory stops it (returns -1).
+ */
 static int du_scan(struct du_state *du, const char *dir)
 {
     DIR *dp;
@@ -359,6 +411,7 @@ static int du_scan(struct du_state *du, const char *dir)
             fatal = 1;
             break;
         }
+        /* lstat, not stat: symbolic links are never followed. */
         if (lstat(path, &sb) != 0) {
             fprintf(stderr, "%s: cannot stat '%s': %s\n", du->prog, path, strerror(errno));
             du->errors++;
@@ -384,6 +437,11 @@ static int mydu_usage(const char *prog)
     return 2;
 }
 
+/*
+ * mydu [-n] [directory]: total logical size of the regular files in a tree.
+ * Prints counts and the traversal time used by experiments E2 and E3.
+ * Exits 1 if any error was reported, but still prints the partial totals.
+ */
 int cmd_mydu(int argc, char *argv[])
 {
     struct du_state du = {0};
@@ -429,6 +487,7 @@ int cmd_mydu(int argc, char *argv[])
     if (root == NULL || du_entry(&du, root, &sb) != 0)
         fatal = 1;
 
+    /* Depth-first: pop a path, scan it, and free it once its stream is closed. */
     while (!fatal && du.pending.count > 0) {
         char *path = du.pending.items[--du.pending.count];
 
