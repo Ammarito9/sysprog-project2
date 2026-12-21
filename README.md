@@ -58,6 +58,62 @@ Known limitations: no pipes (`|`), `&`, `;`, variables or globbing (these
 print a syntax error or are passed through literally). A built-in without
 redirections runs inside the shell process (so `myumask` keeps its effect).
 
+## Directory and inode analysis (S2)
+
+`myls [-F] [directory]` lists a directory (default `.`), sorted by name
+(byte order, `strcmp`). Names starting with `.` are hidden, like `ls`.
+With `-F`, a suffix shows the type, taken from `lstat()` so a symbolic link
+is shown as a link:
+
+| Suffix | Type |
+|---|---|
+| `/` | directory |
+| `@` | symbolic link (also a link to a directory) |
+| `*` | executable regular file |
+| `\|` / `=` | FIFO / socket |
+
+```sh
+minishell$ myls -F s6
+file
+link@
+run.sh*
+sub/
+```
+
+`mydu [-n] [directory]` adds up the logical size (`st_size`) of every regular
+file in the tree. Symbolic links are not followed, `.` and `..` are skipped,
+and hard-linked files and visited directories are tracked by
+`(st_dev, st_ino)`, so a file with several names is counted once.
+`-n` turns hard-link tracking off (used in experiment E3):
+
+```sh
+minishell$ mydu s7
+Total: 3500 bytes (3.42 KiB, 0.00 MiB)
+Directories: 4
+Regular files: 3
+Hard links skipped: 2
+Hard-link tracking: on
+Errors: 0
+Time: 0.000045 s
+minishell$ mydu -n s7
+Total: 5500 bytes (5.37 KiB, 0.01 MiB)
+...
+```
+
+Errors (unreadable directory, failed `lstat()`) are printed with the path and
+the walk continues; the exit status is then 1. Only one `DIR*` is open at a
+time: subdirectory paths are stored and visited after `closedir()`.
+
+Experiments: `sh tests/e2_e3_traversal.sh` (after `make`) writes
+`doc/e2_results.csv`, `doc/e2_results_mean.csv` and `doc/e3_results.csv`;
+`python tests/e2_e3_plot.py` draws `doc/e2_traversal.png` and
+`doc/e3_hardlinks.png` (needs matplotlib). Write-up: `doc/report_S2.md`.
+
+Known limitations: `mydu` builds full paths, so entries whose path is longer
+than `PATH_MAX` (4096 bytes on Linux) fail with `File name too long` and are
+reported as errors. Only regular files are counted (no directory sizes, no
+allocated blocks).
+
 ## Working without blocking each other
 
 * Every built-in has the same signature, defined in `include/builtins.h`:
